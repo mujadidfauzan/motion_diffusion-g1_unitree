@@ -1,0 +1,30 @@
+
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Raw and processed datasets
+data/raw/
+data/processed/
+
+# External robot assets
+assets/mujoco_menagerie/
+
+# Model checkpoints
+checkpoints/
+*.pt
+*.pth
+
+# Experiment results
+results/
+runs/
+
+# IDE
+.vscode/
+.idea/
+
+# Credentials
+.env
