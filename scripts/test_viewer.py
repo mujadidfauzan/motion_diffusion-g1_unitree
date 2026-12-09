@@ -38,36 +38,47 @@ XML = """
 def main():
 
     model = mujoco.MjModel.from_xml_string(XML)
-
     data = mujoco.MjData(model)
 
     mujoco.mj_forward(model, data)
 
+    print("MuJoCo viewer started.")
+    print("Close the viewer window to exit.")
+
     with mujoco.viewer.launch_passive(model, data) as viewer:
 
-        while viewer.is_running():
+        try:
 
-            step_start = time.perf_counter()
+            while viewer.is_running():
 
-            with viewer.lock():
+                step_start = time.perf_counter()
 
-                mujoco.mj_step(model, data)
+                with viewer.lock():
 
-                if data.time >= 3.0:
+                    mujoco.mj_step(model, data)
 
-                    mujoco.mj_resetData(model, data)
+                    if data.time >= 3.0:
 
-                    mujoco.mj_forward(model, data)
+                        mujoco.mj_resetData(model, data)
 
-            viewer.sync()
+                        mujoco.mj_forward(model, data)
 
-            elapsed = time.perf_counter() - step_start
+                viewer.sync()
 
-            remaining = model.opt.timestep - elapsed
+                elapsed = time.perf_counter() - step_start
 
-            if remaining > 0:
+                remaining = model.opt.timestep - elapsed
 
-                time.sleep(remaining)
+                if remaining > 0:
+
+                    time.sleep(remaining)
+
+        except KeyboardInterrupt:
+
+            print("\nInterrupt received.")
+            print("Closing MuJoCo viewer...")
+
+    print("Viewer closed successfully.")
 
 
 if __name__ == "__main__":
