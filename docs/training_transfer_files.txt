@@ -1,0 +1,11 @@
+pyproject.toml
+requirements.txt
+configs/
+humodiff/
+scripts/train_mlp.py
+scripts/check_training_environment.py
+docs/training_data.sha256
+docs/training_transfer_files.txt
+docs/remote_gpu_training.md
+data/manifests/dataset_v0.1.json
+data/processed/v0.1/local_pose_36_h60_s15/
