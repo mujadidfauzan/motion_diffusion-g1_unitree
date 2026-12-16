@@ -1,0 +1,7 @@
+dataloader:
+  batch_size: 64
+  seed: 42
+  num_workers: 0
+  drop_last: false
+  pin_memory: false
+  train_sampling: balanced

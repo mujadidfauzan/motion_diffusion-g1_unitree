@@ -1,0 +1,10 @@
+preprocessing:
+  representation: local_pose_36
+  split:
+    train_subjects: [1, 3, 5]
+    validation_subjects: [2]
+  window:
+    horizon: 60
+    stride: 15
+  normalization:
+    min_std: 1.0e-8

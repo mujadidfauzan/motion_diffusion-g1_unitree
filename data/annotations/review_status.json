@@ -1,0 +1,14 @@
+{
+    "source_file": "run1_subject5.csv",
+    "frame": 0,
+    "reviewed_files": [
+        "jumps1_subject1.csv",
+        "jumps1_subject2.csv",
+        "run1_subject2.csv",
+        "run1_subject5.csv",
+        "walk1_subject1.csv",
+        "walk1_subject2.csv",
+        "walk2_subject1.csv",
+        "walk2_subject3.csv"
+    ]
+}
