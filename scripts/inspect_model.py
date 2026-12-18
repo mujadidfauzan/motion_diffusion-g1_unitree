@@ -2,10 +2,11 @@
 
 import argparse
 import hashlib
+import json
 import math
 import sys
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Iterator
 
@@ -20,7 +21,10 @@ from humodiff.data.dataloader import create_dataloaders
 from humodiff.data.dataset import DEFAULT_PROCESSED_DIR
 from humodiff.data.loader import ROOT
 from humodiff.diffusion import DDPMScheduler, load_diffusion_config
-from humodiff.models import ConditionalMLP, load_model_config
+from humodiff.models import AnalyticalSkipMLP, ConditionalMLP, build_mlp, load_model_config
+from humodiff.models.analytical_skip import load_model_architecture
+from humodiff.training.config import load_training_config
+from humodiff.training.trainer import Trainer
 
 REPORT_PATH = ROOT / "results/models/mlp/v0.1/verification_report.json"
 SEED = 42
@@ -212,9 +216,35 @@ def inspect_temporary_step(model: ConditionalMLP, scheduler: DDPMScheduler, batc
     }
 
 
+def inspect_epoch_zero(path):
+    torch.manual_seed(SEED)
+    scheduler = DDPMScheduler(load_diffusion_config())
+    model = build_mlp(load_model_config(path), scheduler, load_model_architecture(path)).eval()
+    if not isinstance(model, AnalyticalSkipMLP):
+        raise ValueError("Epoch-zero comparison requires an analytical-skip model configuration")
+    validation = create_dataloaders()[1]
+    config = replace(load_training_config(), device="cpu")
+    metrics = Trainer(model, scheduler, config, torch.device("cpu")).validate(validation)
+    diagnostics = metrics["analytical_skip"]
+    require(diagnostics["max_abs_residual_prediction"] == 0,
+            "The epoch-zero residual is nonzero")
+    require(metrics["macro_mse"] == diagnostics["analytical_macro_epsilon_mse"],
+            "Epoch-zero validation does not match the analytical control")
+    return {"architecture": model.architecture, **architecture_report(model), "validation": metrics}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--epoch-zero", type=Path, metavar="MODEL_CONFIG",
+                        help="Inspect the residual initializer and matched validation without writing an experiment")
+    args = parser.parse_args()
+    if args.epoch_zero is not None:
+        try:
+            print(json.dumps(inspect_epoch_zero(args.epoch_zero), indent=2))
+            return 0
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError, yaml.YAMLError) as error:
+            print(f"Epoch-zero inspection failed: {error}", file=sys.stderr)
+            return 1
     report = {"status": "FAIL", "device": "cpu", "seed": SEED}
     try:
         before = file_digests(DEFAULT_PROCESSED_DIR)

@@ -44,3 +44,41 @@ class EpsilonMetrics:
             "class_counts": dict(zip(self.class_names, counts, strict=True)),
             "elements": sum(elements),
         }
+
+
+class AnalyticalSkipMetrics:
+    """Matched control and residual statistics on the same training inputs."""
+
+    def __init__(self, class_names, device):
+        self.control = EpsilonMetrics(class_names, device)
+        self.sums = torch.zeros(6, dtype=torch.float64, device=device)
+        self.max_residual = torch.zeros((), device=device)
+
+    @torch.no_grad()
+    def update(self, analytical, residual, epsilon, labels):
+        target = epsilon - analytical
+        total = analytical + residual
+        self.control.update(target.square().flatten(1).sum(1, dtype=torch.float64), labels, epsilon[0].numel())
+        self.sums += torch.stack([
+            value.double().square().sum()
+            for value in (target, residual, analytical, total, total - epsilon, residual - target)
+        ])
+        self.max_residual = torch.maximum(self.max_residual, residual.abs().max())
+
+    def compute(self):
+        control = self.control.compute()
+        target, residual, analytical, total, error, residual_error = (
+            self.sums / control["elements"]
+        ).tolist()
+        return {
+            "analytical_epsilon_mse": control["mse"],
+            "analytical_macro_epsilon_mse": control["macro_mse"],
+            "analytical_per_class_epsilon_mse": control["per_class_mse"],
+            "residual_target_rms": math.sqrt(target),
+            "residual_prediction_rms": math.sqrt(residual),
+            "analytical_branch_rms": math.sqrt(analytical),
+            "predicted_epsilon_rms": math.sqrt(total),
+            "epsilon_mse": error,
+            "residual_prediction_mse": residual_error,
+            "max_abs_residual_prediction": self.max_residual.item(),
+        }

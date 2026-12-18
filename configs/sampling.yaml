@@ -1,0 +1,11 @@
+sampling:
+  checkpoint: results/training/mlp_ddpm/v0.1/mlp_baseline_seed42/checkpoints/best.pt
+  device: cpu
+  sampler: ancestral_ddpm
+  num_timesteps: 1000
+  classes: [walk, jump, run]
+  seeds: [42, 43, 44, 45, 46]
+  fps: 30
+  horizon: 60
+  features: 36
+  representation: local_pose_36

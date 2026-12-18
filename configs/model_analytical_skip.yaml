@@ -1,0 +1,6 @@
+architecture: analytical_skip_residual_mlp
+model:
+  timestep_embedding_dim: 128
+  timestep_frequency_base: 10000
+  class_embedding_dim: 64
+  hidden_dims: [512, 512, 512]

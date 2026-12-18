@@ -115,6 +115,11 @@ class DDPMScheduler:
         self._validate_motion(epsilon, "epsilon", like=x_t)
         return self._validate_result(self._predict_x0(x_t, timesteps, epsilon))
 
+    def analytical_epsilon(self, x_t, timesteps):
+        """Conditional mean epsilon for an isotropic standard Gaussian prior."""
+        self._validate_inputs(x_t, timesteps, minimum=0)
+        return self._extract(self.sqrt_one_minus_alpha_bars, timesteps, x_t) * x_t
+
     def posterior_mean_variance(self, x_t, timesteps, x0):
         """Return q(x_(t-1) | x_t, x0) mean and broadcastable (B, 1, 1) variance."""
         self._validate_inputs(x_t, timesteps, minimum=1)

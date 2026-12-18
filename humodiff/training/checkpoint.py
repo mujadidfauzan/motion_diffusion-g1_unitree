@@ -6,6 +6,8 @@ from tempfile import NamedTemporaryFile
 
 import torch
 
+from humodiff.models.analytical_skip import VANILLA_MLP
+
 SCHEMA_VERSION = 1
 
 
@@ -36,8 +38,17 @@ def load_checkpoint(path: Path) -> dict:
 
 def validate_resume(state: dict, expected: dict, target_epochs: int) -> None:
     actual = state["compatibility"]
+    if checkpoint_architecture(state) != expected.get("architecture", VANILLA_MLP):
+        raise ValueError("Incompatible resume architecture: checkpoint does not match the current model")
     for field, values in expected.items():
-        if actual.get(field) != values:
+        if field != "architecture" and actual.get(field) != values:
             raise ValueError(f"Incompatible resume {field}: checkpoint does not match the current run")
     if state["completed_epoch"] > target_epochs:
         raise ValueError("Target epochs precede the completed checkpoint epoch")
+
+
+def checkpoint_architecture(state: dict) -> str:
+    architecture = state["compatibility"].get("architecture", VANILLA_MLP)
+    if state.get("architecture", VANILLA_MLP) != architecture:
+        raise ValueError("Checkpoint architecture metadata is inconsistent")
+    return architecture

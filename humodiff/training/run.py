@@ -8,6 +8,7 @@ from torch.utils.data import DataLoader, SequentialSampler
 from torch.utils.tensorboard import SummaryWriter
 
 from humodiff.data.annotation import lock_annotation_directory, write_json_atomic
+from humodiff.models.analytical_skip import ANALYTICAL_SKIP, VANILLA_MLP
 from humodiff.training.checkpoint import SCHEMA_VERSION, load_checkpoint, save_checkpoint, validate_resume
 from humodiff.training.config import dataset_fingerprint
 from humodiff.training.reproducibility import capture_rng, environment_info, loader_generators, restore_rng
@@ -30,6 +31,12 @@ def record_tensorboard(writer: SummaryWriter, row: dict) -> None:
         writer.add_scalar("train/epoch_seconds", row["epoch_seconds"], epoch)
         for name, count in train["class_counts"].items():
             writer.add_scalar(f"counts/train_{name}", count, epoch)
+    for split in ("train", "validation"):
+        metrics = row[split]
+        if metrics and "analytical_skip" in metrics:
+            for name, value in metrics["analytical_skip"].items():
+                if isinstance(value, (float, int)):
+                    writer.add_scalar(f"analytical_skip/{split}/{name}", value, epoch)
     writer.add_scalar("train/global_step", row["global_step"], epoch)
     writer.flush()
 
@@ -69,6 +76,8 @@ def fit(
         "training": resume_settings, "dataloader": loader_config,
         "dataset_fingerprint": dataset["sha256"], "device": str(trainer.device),
     }
+    architecture = getattr(trainer.model, "architecture", VANILLA_MLP)
+    compatibility["architecture"] = architecture
     checkpoints = directory / "checkpoints"
     last_path = checkpoints / "last.pt"
     metrics_path = directory / "metrics.json"
@@ -115,6 +124,9 @@ def fit(
                 start = perf_counter()
                 train_result = trainer.train_epoch(train) if epoch else None
                 val = trainer.validate(validation)
+                if not epoch and architecture == ANALYTICAL_SKIP:
+                    if val["analytical_skip"]["max_abs_residual_prediction"] != 0:
+                        raise ValueError("Epoch-zero prediction must match the analytical-only control")
                 if best is None or val["macro_mse"] < best:
                     best, best_epoch = val["macro_mse"], epoch
                 row = {
@@ -123,7 +135,7 @@ def fit(
                 }
                 history.append(row)
                 state = {
-                    "schema_version": SCHEMA_VERSION, "compatibility": compatibility,
+                    "schema_version": SCHEMA_VERSION, "compatibility": compatibility, "architecture": architecture,
                     "training_config": training, "model_config": compatibility["model"],
                     "dataset_fingerprint": dataset["sha256"],
                     "model_state_dict": trainer.model.state_dict(),

@@ -11,7 +11,9 @@ from humodiff.data.dataloader import create_dataloaders
 from humodiff.data.dataset import DEFAULT_PROCESSED_DIR
 from humodiff.data.loader import ROOT
 from humodiff.diffusion import DDPMScheduler, load_diffusion_config
-from humodiff.models import ConditionalMLP, load_model_config
+from humodiff.models import build_mlp, load_model_config
+from humodiff.models.analytical_skip import load_model_architecture
+from humodiff.models.conditional_mlp import DEFAULT_MODEL_CONFIG
 from humodiff.training.checkpoint import load_checkpoint
 from humodiff.training.config import (
     DEFAULT_TRAINING_CONFIG, RUNS_DIR, dataset_fingerprint, file_sha256, fingerprint_mapping,
@@ -46,6 +48,7 @@ def verify_smoke_checkpoints(directory: Path, summary: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_TRAINING_CONFIG)
+    parser.add_argument("--model-config", type=Path, default=DEFAULT_MODEL_CONFIG)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_PROCESSED_DIR)
     parser.add_argument("--run-id", help="Name of a new, unused experiment directory")
     parser.add_argument("--resume", type=Path, help="Continue the original run from its trusted checkpoints/last.pt")
@@ -72,7 +75,8 @@ def main() -> int:
             raise ValueError("--smoke requires --epochs 2")
         device = resolve_device(config.device)
         seed_everything(config.seed, device)
-        model_config = load_model_config()
+        model_config = load_model_config(args.model_config)
+        architecture = load_model_architecture(args.model_config)
         diffusion = load_diffusion_config()
         dl_config = training_loader_config(config)
         dataset_path = args.dataset.resolve()
@@ -81,7 +85,8 @@ def main() -> int:
         for loader in (train, validation):
             validate_dataset_contract(loader.dataset, model_config, diffusion, config)
         config_hashes = {
-            name: file_sha256(ROOT / f"configs/{name}.yaml") for name in CONFIG_SOURCES
+            name: file_sha256(args.model_config if name == "model" else ROOT / f"configs/{name}.yaml")
+            for name in CONFIG_SOURCES
         }
         config_hashes["training"] = file_sha256(args.config)
         if args.resume is None:
@@ -93,7 +98,8 @@ def main() -> int:
             if checkpoint.is_symlink():
                 raise ValueError("--resume requires a regular checkpoint, not a symbolic link")
             directory = checkpoint.parent.parent.resolve()
-        trainer = Trainer(ConditionalMLP(model_config), DDPMScheduler(diffusion), config, device)
+        scheduler = DDPMScheduler(diffusion)
+        trainer = Trainer(build_mlp(model_config, scheduler, architecture), scheduler, config, device)
         print(f"Run: {directory} | device={device} | train_batches={len(train)} | validation_batches={len(validation)}",
               flush=True)
         summary = fit(
